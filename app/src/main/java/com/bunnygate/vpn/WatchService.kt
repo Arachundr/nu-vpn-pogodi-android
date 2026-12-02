@@ -63,6 +63,7 @@ class WatchService : Service() {
 
         if (inList) {
             idleSince = 0L
+            if (Settings.manualOff(this@WatchService)) return
             if (BunnyBox.status.value == 0 || BunnyBox.status.value == 3) {
                 BunnyBox.log("приложение $current из списка — поднимаю туннель")
                 runCatching {

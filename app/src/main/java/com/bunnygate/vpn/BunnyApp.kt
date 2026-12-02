@@ -7,6 +7,8 @@ import io.nekohasekai.libbox.SetupOptions
 class BunnyApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        // системная тёмная тема инвертирует маскота и палитру, поэтому тема всегда светлая
+        androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO)
         val options = SetupOptions().apply {
             basePath = filesDir.absolutePath
             workingPath = filesDir.absolutePath

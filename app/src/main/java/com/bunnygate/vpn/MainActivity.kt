@@ -44,6 +44,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var autoStartSwitch: Switch
     private lateinit var checkIpButton: Button
     private lateinit var errorView: TextView
+    private lateinit var poolView: TextView
 
     private lateinit var vpnPermission: androidx.activity.result.ActivityResultLauncher<Intent>
 
@@ -74,6 +75,7 @@ class MainActivity : AppCompatActivity() {
         autoStartSwitch = findViewById(R.id.autoStartSwitch)
         checkIpButton = findViewById(R.id.checkIpButton)
         errorView = findViewById(R.id.errorView)
+        poolView = findViewById(R.id.poolView)
         chipAuto = findViewById(R.id.chipAuto)
         chipFrankfurt = findViewById(R.id.chipFrankfurt)
         chipNetherlands = findViewById(R.id.chipNetherlands)
@@ -107,6 +109,9 @@ class MainActivity : AppCompatActivity() {
         BunnyBox.logTick.observe(this) { refreshStatus() }
         BunnyBox.errorText.observe(this) { refreshStatus() }
         refreshStatus()
+        val bunnyBackup = (BunnySession.SERVERS.size - 3).coerceAtLeast(0)
+        val publicCount = BunnySession.publicProxies(this).size
+        BunnyBox.log("пул: 3 основных + $bunnyBackup резервных Bunny, $publicCount публичных")
     }
 
     private fun setupChips() {
@@ -204,6 +209,7 @@ class MainActivity : AppCompatActivity() {
             vpnPermission.launch(prep)
             return
         }
+        Settings.manualOff(this, false)
         startVpnService()
     }
 
@@ -214,6 +220,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun stopVpn() {
+        Settings.manualOff(this, true)
+        BunnyBox.log("выключаю вручную")
         val i = Intent(this, VpnService::class.java).setAction(VpnService.ACTION_STOP)
         startService(i)
         if (!Settings.keepAlive(this)) stopWatch()
@@ -321,6 +329,10 @@ class MainActivity : AppCompatActivity() {
         synchronized(BunnyBox.logs) {
             logView.text = BunnyBox.logs.takeLast(12).joinToString("\n").ifEmpty { getString(R.string.log_empty) }
         }
+
+        val bunnyBackup = (BunnySession.SERVERS.size - 3).coerceAtLeast(0)
+        val publicCount = BunnySession.publicProxies(this).size
+        poolView.text = getString(R.string.pool_hint, bunnyBackup, publicCount)
     }
 
     private fun checkIp() {

@@ -9,7 +9,7 @@ Android-клиент VPN на базе [sing-box](https://github.com/SagerNet/si
 ```
 app/                     Gradle-проект (корень)
 ├── app/                 модуль приложения
-│   ├── build.gradle.kts applicationId com.bunnygate.vpn, versionName 2.2
+│   ├── build.gradle.kts applicationId com.bunnygate.vpn, versionName 2.3
 │   ├── libs/libbox.aar  нативная библиотека sing-box, arm64 (см. ниже)
 │   └── src/main/        Kotlin-код (14 файлов) + ресурсы (res/)
 ├── build.gradle.kts     AGP 8.7.3, Kotlin 2.0.21

@@ -10,6 +10,7 @@ object Settings {
     private const val KEEP_ALIVE = "keepAlive"
     private const val SELECTED_SERVER = "selectedServer"
     private const val ALLOWLIST = "allowlist"
+    private const val MANUAL_OFF = "manualOff"
 
     const val MODE_ALWAYS = "always"
     const val MODE_ONAPP = "onapp"
@@ -50,6 +51,13 @@ object Settings {
 
     fun allowlist(context: Context, value: Set<String>) {
         context.prefs().edit().putStringSet(ALLOWLIST, value).apply()
+    }
+
+    fun manualOff(context: Context): Boolean =
+        context.prefs().getBoolean(MANUAL_OFF, false)
+
+    fun manualOff(context: Context, value: Boolean) {
+        context.prefs().edit().putBoolean(MANUAL_OFF, value).apply()
     }
 
     fun toggleApp(context: Context, pkg: String, add: Boolean) {

@@ -43,6 +43,7 @@
         <item quantity="many">через VPN: %1$d приложений</item>
         <item quantity="other">через VPN: %1$d приложения</item>
     </plurals>
+    <string name="pool_hint">в запасе: %1$d машин Bunny · %2$d публичных прокси</string>
     <string name="no_link">нет связи</string>
     <string name="about_title">О ПРОЕКТЕ</string>
     <string name="about_credit">Сделано для друзей с помощью DeepSeek 4.1</string>

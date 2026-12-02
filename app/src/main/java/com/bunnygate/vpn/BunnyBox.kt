@@ -111,7 +111,6 @@ object BunnyBox {
 
     /** Полное выключение. Сервис sing-box останавливается, сам CommandServer живёт до конца процесса. */
     fun stop(context: Context? = null) {
-        if (status.value == 0) return
         (context ?: appContext)?.let { Settings.running(it, false) }
         refreshJob?.cancel()
         refreshJob = null
