@@ -1,0 +1,15 @@
+# Gradle / Android build output
+.gradle/
+build/
+app/build/
+.kotlin/
+local.properties
+*.apk
+*.aab
+*.iml
+.idea/
+# large local dependency (see README)
+app/libs/libbox.aar
+# OS junk
+.DS_Store
+Thumbs.db

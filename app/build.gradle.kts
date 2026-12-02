@@ -1,0 +1,56 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+android {
+    namespace = "com.bunnygate.vpn"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.bunnygate.vpn"
+        minSdk = 24
+        targetSdk = 35
+        versionCode = 9
+        versionName = "2.1"
+
+        val emuOnly = project.hasProperty("emu")
+
+        ndk {
+            abiFilters += if (emuOnly) listOf("x86_64") else listOf("arm64-v8a")
+        }
+    }
+
+    splits {
+        abi {
+            isEnable = false
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+    buildFeatures {
+        viewBinding = true
+        buildConfig = true
+    }
+}
+
+dependencies {
+    implementation(files("libs/libbox.aar"))
+    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.recyclerview:recyclerview:1.3.2")
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.lifecycle:lifecycle-service:2.8.6")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+}
