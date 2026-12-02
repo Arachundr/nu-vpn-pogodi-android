@@ -10,7 +10,7 @@ Android-клиент VPN на базе [sing-box](https://github.com/SagerNet/si
 app/                     Gradle-проект (корень)
 ├── app/                 модуль приложения
 │   ├── build.gradle.kts applicationId com.bunnygate.vpn, versionName 2.1
-│   ├── libs/libbox.aar  нативная библиотека sing-box (НЕ в репозитории, см. ниже)
+│   ├── libs/libbox.aar  нативная библиотека sing-box, arm64 (см. ниже)
 │   └── src/main/        Kotlin-код (14 файлов) + ресурсы (res/)
 ├── build.gradle.kts     AGP 8.7.3, Kotlin 2.0.21
 ├── settings.gradle.kts  rootProject.name = "BunnyGate"
@@ -39,16 +39,13 @@ gradle assembleDebug
 
 ## libbox.aar
 
-Файл `app/libs/libbox.aar` (~119 МБ) **не хранится в git** — он превышает лимит GitHub в 100 МБ.
-Перед сборкой положите его вручную:
+В репозитории лежит **урезанная версия** `app/libs/libbox.aar` — 27 МБ, только ABI `arm64-v8a`
+(Android-телефон). Этого достаточно для сборки и установки на телефон.
 
-```bash
-mkdir -p app/libs
-# скачать libbox.aar из релизов SagerNet/sing-box
-cp /path/to/libbox.aar app/libs/libbox.aar
-```
-
-Брать: <https://github.com/SagerNet/sing-box/releases> (актив `libbox.aar`).
+Полная библиотека со всеми ABI (~119 МБ) не хранится: она нужна только для сборки под
+x86_64-эмулятор (`-Pemu`). Взять её можно из релизов
+[sing-box](https://github.com/SagerNet/sing-box/releases) (актив `libbox.aar`) и положить как
+`app/libs/libbox-full.aar`, подменив урезанную копию.
 
 ## Готовые сборки
 

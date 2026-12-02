@@ -8,8 +8,9 @@ local.properties
 *.aab
 *.iml
 .idea/
-# large local dependency (see README)
-app/libs/libbox.aar
+# full multi-ABI library, only needed for x86_64 emulator builds (see README)
+app/libs/libbox-full.aar
+*.aar.bak
 # OS junk
 .DS_Store
 Thumbs.db
