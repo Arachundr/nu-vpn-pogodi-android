@@ -304,12 +304,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         val selected = Settings.selectedServer(this)
-        val serverName = when (selected) {
-            "frankfurt" -> getString(R.string.server_frankfurt)
-            "netherlands_free" -> getString(R.string.server_netherlands)
-            "vienna_free" -> getString(R.string.server_vienna)
-            else -> getString(R.string.server_auto)
-        }
+        val serverName = BunnySession.SERVERS.firstOrNull { it.first == selected }?.second
+            ?: getString(R.string.server_auto)
         serverView.text = getString(R.string.status_server, serverName)
 
         val session = BunnySession.current()
@@ -362,7 +358,58 @@ class MainActivity : AppCompatActivity() {
                 BunnyBox.log("проверка IP: ${e.message}")
             }
         }
+        val proxies = buildList {
+            BunnySession.currentPublicProxy()?.let { add(it) }
+            addAll(BunnySession.publicProxies(this@MainActivity))
+        }.distinctBy { it.host to it.port }.take(5)
+        for (p in proxies) {
+            try {
+                BunnyBox.log("проверка IP через резервный прокси ${p.host}:${p.port}")
+                return ipThroughPublicProxy(p)
+            } catch (_: Exception) {
+                // идём к следующему
+            }
+        }
+        try {
+            BunnyBox.log("проверка IP напрямую (резервный режим)")
+            return ipDirect()
+        } catch (_: Exception) {
+            // остаётся прежняя ошибка
+        }
         throw lastError
+    }
+
+    private fun ipThroughPublicProxy(p: BunnySession.PublicProxy): String {
+        val proxy = java.net.Proxy(java.net.Proxy.Type.HTTP, java.net.InetSocketAddress(p.host, p.port))
+        val conn = java.net.URL("https://api.ipify.org").openConnection(proxy) as javax.net.ssl.HttpsURLConnection
+        conn.connectTimeout = 15000
+        conn.readTimeout = 15000
+        conn.setRequestProperty("User-Agent", "Mozilla/5.0")
+        conn.sslSocketFactory = BunnySession.trustAll().socketFactory
+        try {
+            val code = conn.responseCode
+            if (code !in 200..299) throw IllegalStateException("HTTP " + code)
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            return body.trim()
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun ipDirect(): String {
+        val conn = java.net.URL("https://api.ipify.org").openConnection() as javax.net.ssl.HttpsURLConnection
+        conn.connectTimeout = 10000
+        conn.readTimeout = 10000
+        conn.setRequestProperty("User-Agent", "Mozilla/5.0")
+        conn.sslSocketFactory = BunnySession.trustAll().socketFactory
+        try {
+            val code = conn.responseCode
+            if (code !in 200..299) throw IllegalStateException("HTTP " + code)
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            return body.trim()
+        } finally {
+            conn.disconnect()
+        }
     }
 
     private fun requestFreshSession(): BunnySession.Session? {

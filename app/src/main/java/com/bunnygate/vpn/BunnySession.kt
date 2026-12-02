@@ -28,13 +28,51 @@ object BunnySession {
         val serverKey: String,
     )
 
+    data class PublicProxy(val host: String, val port: Int, val label: String)
+
     val SERVERS = listOf(
         "frankfurt" to "Франкфурт",
         "netherlands_free" to "Нидерланды",
         "vienna_free" to "Вена",
+        // запасные машины тех же стран
+        "vienna_free_2" to "Вена",
+        "vienna_free_3" to "Вена",
+        "vienna_free_5" to "Вена",
+        "vienna_free_6" to "Вена",
+        "netherlands_backup_3" to "Нидерланды",
+        "netherlands_backup_5" to "Нидерланды",
+        "netherlands_backup_10" to "Нидерланды",
+        "frankfurt_backup_5" to "Франкфурт",
+        "frankfurt_backup_6" to "Франкфурт",
+        "frankfurt_backup_20" to "Франкфурт",
     )
 
     private var cached: Session? = null
+    private var publicCache: List<PublicProxy>? = null
+    private var publicProxyInUse: PublicProxy? = null
+    private var apiUnreachable = false
+
+    fun currentPublicProxy(): PublicProxy? = publicProxyInUse
+
+    fun publicProxies(context: Context): List<PublicProxy> {
+        publicCache?.let { return it }
+        val list = try {
+            val text = context.assets.open("proxies.json").bufferedReader().use { it.readText() }
+            val arr = JSONObject(text).getJSONArray("proxies")
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                val host = o.getString("host")
+                val port = o.getInt("port")
+                val country = o.optString("country")
+                val label = if (country.isEmpty()) "$host:$port" else "$country · $host:$port"
+                PublicProxy(host, port, label)
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+        publicCache = list
+        return list
+    }
 
     fun installId(context: Context): String {
         val file = File(context.filesDir, "install_id.txt")
@@ -57,46 +95,53 @@ object BunnySession {
     }
 
     suspend fun request(context: Context, serverKey: String): Session? = withContext(Dispatchers.IO) {
-        val id = installId(context)
-        val body = JSONObject().apply {
-            put("actualServer", serverKey)
-            put("installId", id)
-            put("version", "2.0.23")
-            put("client", "chrome-extension")
-            put("supportedProxySchemes", org.json.JSONArray(listOf("http")))
-        }.toString()
-        val conn = URL("https://bal.clause.su/api/proxy-session/v2").openConnection() as HttpURLConnection
-        conn.requestMethod = "POST"
-        conn.connectTimeout = 15000
-        conn.readTimeout = 15000
-        conn.setRequestProperty("Content-Type", "application/json")
-        conn.setRequestProperty("User-Agent", "Mozilla/5.0")
-        if (conn is HttpsURLConnection) {
-            conn.sslSocketFactory = trustAll().socketFactory
-        }
-        conn.doOutput = true
-        conn.outputStream.use { it.write(body.toByteArray()) }
-        val code = conn.responseCode
-        val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
-            ?.bufferedReader()?.use { it.readText() } ?: ""
-        conn.disconnect()
-        if (code !in 200..299) {
-            Log.e("BunnySession", "request failed $code: $text")
+        try {
+            val id = installId(context)
+            val body = JSONObject().apply {
+                put("actualServer", serverKey)
+                put("installId", id)
+                put("version", "2.0.23")
+                put("client", "chrome-extension")
+                put("supportedProxySchemes", org.json.JSONArray(listOf("http")))
+            }.toString()
+            val conn = URL("https://bal.clause.su/api/proxy-session/v2").openConnection() as HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.connectTimeout = 15000
+            conn.readTimeout = 15000
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("User-Agent", "Mozilla/5.0")
+            if (conn is HttpsURLConnection) {
+                conn.sslSocketFactory = trustAll().socketFactory
+            }
+            conn.doOutput = true
+            conn.outputStream.use { it.write(body.toByteArray()) }
+            val code = conn.responseCode
+            val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use { it.readText() } ?: ""
+            conn.disconnect()
+            if (code !in 200..299) {
+                Log.e("BunnySession", "request failed $code: $text")
+                return@withContext null
+            }
+            val json = JSONObject(text)
+            val server = json.getJSONObject("server")
+            val auth = json.getJSONObject("auth")
+            val session = Session(
+                host = server.getString("host"),
+                port = server.getInt("port"),
+                user = auth.getString("username"),
+                pass = auth.getString("password"),
+                expiresAt = System.currentTimeMillis() + auth.getLong("ttlSeconds") * 1000,
+                serverKey = serverKey,
+            )
+            cached = session
+            apiUnreachable = false
+            session
+        } catch (e: Exception) {
+            Log.e("BunnySession", "API недоступен: ${e.javaClass.simpleName}")
+            apiUnreachable = true
             return@withContext null
         }
-        val json = JSONObject(text)
-        val server = json.getJSONObject("server")
-        val auth = json.getJSONObject("auth")
-        val session = Session(
-            host = server.getString("host"),
-            port = server.getInt("port"),
-            user = auth.getString("username"),
-            pass = auth.getString("password"),
-            expiresAt = System.currentTimeMillis() + auth.getLong("ttlSeconds") * 1000,
-            serverKey = serverKey,
-        )
-        cached = session
-        session
     }
 
     suspend fun load(): Map<String, Int> = withContext(Dispatchers.IO) {
@@ -137,7 +182,9 @@ object BunnySession {
         return request(context, serverKey) != null
     }
 
-    fun buildConfig(s: Session): String {
+    fun buildConfig(s: Session): String = buildConfigFor(s.host, s.port, s.user, s.pass)
+
+    private fun buildConfigFor(host: String, port: Int, user: String, pass: String): String {
         val json = JSONObject().apply {
             put("log", JSONObject().put("level", "debug"))
             put("dns", JSONObject().apply {
@@ -176,10 +223,10 @@ object BunnySession {
                 put(JSONObject().apply {
                     put("type", "http")
                     put("tag", "bunny")
-                    put("server", s.host)
-                    put("server_port", s.port)
-                    put("username", s.user)
-                    put("password", s.pass)
+                    put("server", host)
+                    put("server_port", port)
+                    if (user.isNotEmpty()) put("username", user)
+                    if (pass.isNotEmpty()) put("password", pass)
                 })
                 put(JSONObject().apply {
                     put("type", "direct")
@@ -191,9 +238,9 @@ object BunnySession {
                 put("override_android_vpn", true)
                 put("final", "bunny")
                 put("rules", org.json.JSONArray().apply {
-                    if (Regex("^(\\d{1,3}\\.){3}\\d{1,3}$").matches(s.host)) {
+                    if (Regex("^(\\d{1,3}\\.){3}\\d{1,3}$").matches(host)) {
                         put(JSONObject().apply {
-                            put("ip_cidr", org.json.JSONArray(listOf(s.host + "/32")))
+                            put("ip_cidr", org.json.JSONArray(listOf(host + "/32")))
                             put("outbound", "direct")
                         })
                     }
@@ -262,10 +309,25 @@ object BunnySession {
     }
 
     private suspend fun buildConfigForOrder(context: Context, order: List<String>): String? {
+        apiUnreachable = false
         for (k in order) {
             val cachedSession = current()?.takeIf { it.serverKey == k && portOpen(it.host, it.port, 2000) }
             val s = cachedSession ?: requestAlive(context, k)
-            if (s != null) return buildConfig(s)
+            if (s != null) {
+                publicProxyInUse = null
+                return buildConfig(s)
+            }
+            // API недоступен — остальные ключи ходят на тот же хост, идём сразу к публичным прокси
+            if (apiUnreachable) break
+        }
+        // третий эшелон — публичные прокси
+        for (p in publicProxies(context)) {
+            if (portOpen(p.host, p.port, 2000)) {
+                Log.i("BunnySession", "резерв: публичный прокси ${p.host}:${p.port}")
+                BunnyBox.log("резерв: публичный прокси ${p.host}:${p.port}")
+                publicProxyInUse = p
+                return buildConfigFor(p.host, p.port, "", "")
+            }
         }
         Log.e("BunnySession", "нет живых серверов")
         return null

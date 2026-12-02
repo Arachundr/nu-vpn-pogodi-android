@@ -45,8 +45,10 @@
     </plurals>
     <string name="no_link">нет связи</string>
     <string name="about_title">О ПРОЕКТЕ</string>
-    <string name="about_credit">Сделано по инициативе Nelom · руками DeepSeek 4.1</string>
+    <string name="about_credit">Сделано для друзей с помощью DeepSeek 4.1</string>
     <string name="about_basis">На основе Bunny VPN (bal.clause.su) и sing-box 1.14 (libbox). Стилистика — по мотивам «Ну, погоди!» (Союзмультфильм, 1969).</string>
     <string name="about_secret">Секрет: туннель поднимает заяц, а волк следит, чтобы он не убежал.</string>
-    <string name="about_trademark">Товарный знак «Ну, ВПН, погоди!» · проект Nelom, 2026. Не является официальным продуктом Bunny VPN или Союзмультфильма.</string>
+    <string name="about_trademark">Название «Ну, ВПН, погоди!» · 2026. Не является официальным продуктом Bunny VPN или Союзмультфильма.</string>
+    <string name="about_free">Проект некоммерческий и живёт на бесплатных данных: публичные прокси и бесплатные сессии Bunny. Без подписок, рекламы и слежки — просто чтобы у друзей открывалось то, что должно открываться.</string>
+    <string name="about_warning">Бесплатные серверы — чужие машины. Не гоняйте через них пароли и деньги.</string>
 </resources>
