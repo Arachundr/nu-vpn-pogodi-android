@@ -30,22 +30,35 @@ object BunnySession {
 
     data class PublicProxy(val host: String, val port: Int, val label: String)
 
-    val SERVERS = listOf(
+    val FALLBACK_KEYS: List<Pair<String, String>> = listOf(
         "frankfurt" to "Франкфурт",
+        "frankfurt_backup_7" to "Франкфурт",
+        "frankfurt_backup_8" to "Франкфурт",
+        "frankfurt_backup_13" to "Франкфурт",
+        "frankfurt_backup_14" to "Франкфурт",
+        "frankfurt_backup_15" to "Франкфурт",
+        "frankfurt_backup_16" to "Франкфурт",
+        "frankfurt_backup_19" to "Франкфурт",
+        "frankfurt_backup_21" to "Франкфурт",
+        "frankfurt_backup_22" to "Франкфурт",
+        "frankfurt_backup_23" to "Франкфурт",
+        "frankfurt_backup_24" to "Франкфурт",
+        "frankfurt_backup_25" to "Франкфурт",
+        "frankfurt_backup_26" to "Франкфурт",
+        "frankfurt_backup_27" to "Франкфурт",
+        "frankfurt_backup_28" to "Франкфурт",
         "netherlands_free" to "Нидерланды",
+        "netherlands_backup_8" to "Нидерланды",
+        "netherlands_backup_9" to "Нидерланды",
+        "netherlands_backup_10" to "Нидерланды",
         "vienna_free" to "Вена",
-        // запасные машины тех же стран
         "vienna_free_2" to "Вена",
         "vienna_free_3" to "Вена",
         "vienna_free_5" to "Вена",
         "vienna_free_6" to "Вена",
-        "netherlands_backup_3" to "Нидерланды",
-        "netherlands_backup_5" to "Нидерланды",
-        "netherlands_backup_10" to "Нидерланды",
-        "frankfurt_backup_5" to "Франкфурт",
-        "frankfurt_backup_6" to "Франкфурт",
-        "frankfurt_backup_20" to "Франкфурт",
     )
+
+    val SERVERS: List<Pair<String, String>> = FALLBACK_KEYS
 
     private var cached: Session? = null
     private var publicCache: List<PublicProxy>? = null
@@ -100,7 +113,7 @@ object BunnySession {
             val body = JSONObject().apply {
                 put("actualServer", serverKey)
                 put("installId", id)
-                put("version", "2.0.23")
+                put("version", "2.0.73")
                 put("client", "chrome-extension")
                 put("supportedProxySchemes", org.json.JSONArray(listOf("http")))
             }.toString()
@@ -145,30 +158,83 @@ object BunnySession {
     }
 
     suspend fun load(): Map<String, Int> = withContext(Dispatchers.IO) {
-        val conn = URL("https://bal.clause.su/api/server-load").openConnection() as HttpURLConnection
-        conn.connectTimeout = 15000
-        conn.readTimeout = 15000
-        conn.setRequestProperty("User-Agent", "Mozilla/5.0")
-        if (conn is HttpsURLConnection) {
-            conn.sslSocketFactory = trustAll().socketFactory
+        try {
+            val conn = URL("https://bal.clause.su/api/server-load-20261111-ext1").openConnection() as HttpURLConnection
+            conn.connectTimeout = 15000
+            conn.readTimeout = 15000
+            conn.setRequestProperty("User-Agent", "Mozilla/5.0")
+            if (conn is HttpsURLConnection) {
+                conn.sslSocketFactory = trustAll().socketFactory
+            }
+            val text = conn.inputStream.bufferedReader().use { it.readText() }
+            conn.disconnect()
+            val servers = JSONObject(text).getJSONObject("servers")
+            val result = mutableMapOf<String, Int>()
+            val keys = servers.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val o = servers.optJSONObject(key) ?: continue
+                if (!o.optBoolean("proxyOnline", false)) continue
+                result[key] = o.optInt("load", 0).coerceIn(0, 100)
+            }
+            result
+        } catch (e: Exception) {
+            Log.e("BunnySession", "load недоступен: ${e.javaClass.simpleName}")
+            emptyMap()
         }
-        val text = conn.inputStream.bufferedReader().use { it.readText() }
-        conn.disconnect()
-        val json = JSONObject(text)
-        val servers = json.getJSONObject("servers")
-        val result = mutableMapOf<String, Int>()
-        val keys = servers.keys()
-        while (keys.hasNext()) {
-            val key = keys.next()
-            result[key] = servers.optJSONObject(key)?.optInt("load", 0) ?: 0
-        }
-        result
     }
 
-    suspend fun pickAuto(): String? = withContext(Dispatchers.IO) {
-        val loads = runCatching { load() }.getOrNull() ?: return@withContext null
-        val online = SERVERS.map { it.first }.filter { loads.containsKey(it) }
-        online.minByOrNull { loads[it] ?: Int.MAX_VALUE }
+    private fun readCatalogCache(file: File): Pair<List<String>, Long>? = try {
+        if (!file.exists()) null else {
+            val o = JSONObject(file.readText())
+            val arr = o.getJSONArray("keys")
+            (0 until arr.length()).map { arr.getString(it) } to o.optLong("at", 0L)
+        }
+    } catch (_: Exception) {
+        null
+    }
+
+    suspend fun fetchCatalog(context: Context): List<String> = withContext(Dispatchers.IO) {
+        val cacheFile = File(context.filesDir, "catalog_cache.json")
+        val cached = readCatalogCache(cacheFile)
+        if (cached != null && System.currentTimeMillis() - cached.second < 3600_000L) {
+            return@withContext cached.first
+        }
+        try {
+            val conn = URL("https://bal.clause.su/api/extension-servers-20261111-ext1").openConnection() as HttpURLConnection
+            conn.connectTimeout = 15000
+            conn.readTimeout = 15000
+            conn.setRequestProperty("User-Agent", "Mozilla/5.0")
+            if (conn is HttpsURLConnection) {
+                conn.sslSocketFactory = trustAll().socketFactory
+            }
+            val text = conn.inputStream.bufferedReader().use { it.readText() }
+            conn.disconnect()
+            val arr = JSONObject(text).getJSONObject("data").getJSONArray("servers")
+            val keys = mutableListOf<String>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                if (o.optString("product") == "free" && o.optBoolean("enabled", false)) {
+                    val key = o.optString("key")
+                    if (key.isNotEmpty()) keys.add(key)
+                }
+            }
+            cacheFile.writeText(JSONObject().apply {
+                put("at", System.currentTimeMillis())
+                put("keys", org.json.JSONArray(keys))
+            }.toString())
+            keys
+        } catch (e: Exception) {
+            Log.e("BunnySession", "каталог недоступен: ${e.javaClass.simpleName}")
+            cached?.first ?: FALLBACK_KEYS.map { it.first }
+        }
+    }
+
+    suspend fun pickAuto(context: Context): String? = withContext(Dispatchers.IO) {
+        val loads = load()
+        val catalog = fetchCatalog(context)
+        catalog.filter { loads.containsKey(it) }.minByOrNull { loads[it] ?: Int.MAX_VALUE }
+            ?: catalog.firstOrNull()
     }
 
     fun current(): Session? = cached?.takeIf { it.expiresAt > System.currentTimeMillis() }
@@ -178,7 +244,7 @@ object BunnySession {
         val c = cached
         if (c != null && c.expiresAt - now >= 120000) return false
         val key = Settings.selectedServer(context)
-        val serverKey = if (key == "auto") pickAuto() ?: return false else key
+        val serverKey = if (key == "auto") pickAuto(context) ?: return false else key
         return request(context, serverKey) != null
     }
 
@@ -295,15 +361,16 @@ object BunnySession {
     }
 
     suspend fun buildConfigForKey(context: Context, key: String): String? =
-        buildConfigForOrder(context, listOf(key) + SERVERS.map { it.first }.filter { it != key })
+        buildConfigForOrder(context, listOf(key) + fetchCatalog(context).filter { it != key })
 
     suspend fun buildConfigForStart(context: Context): String? {
         val key = Settings.selectedServer(context)
+        val catalog = fetchCatalog(context)
         val order = if (key == "auto") {
-            val loads = runCatching { load() }.getOrNull().orEmpty()
-            SERVERS.map { it.first }.sortedBy { loads[it] ?: Int.MAX_VALUE }
+            val loads = load()
+            catalog.sortedBy { loads[it] ?: Int.MAX_VALUE }
         } else {
-            listOf(key) + SERVERS.map { it.first }.filter { it != key }
+            listOf(key) + catalog.filter { it != key }
         }
         return buildConfigForOrder(context, order)
     }

@@ -4,16 +4,13 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.View
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
- * Маскот: заяц из «Ну, погоди!» на фоне солнца с вращающимися лучами.
- * Рисуется кодом, без картинок.
+ * Маскот: белый заяц, как в ПК-версии. Рисуется кодом на сетке 64x64,
+ * масштабируется по View с сохранением пропорций и центрированием.
  */
 class BunnyWolfMascot @JvmOverloads constructor(
     context: Context,
@@ -21,13 +18,11 @@ class BunnyWolfMascot @JvmOverloads constructor(
     defStyle: Int = 0,
 ) : View(context, attrs, defStyle) {
 
-    private val ink = Color.parseColor("#3A2718")
-    private val fur = Color.parseColor("#FFFFFF")
-    private val furLight = Color.parseColor("#FFFBF2")
-    private val pink = Color.parseColor("#F2B3B3")
-    private val sun = Color.parseColor("#E9A93C")
-    private val green = Color.parseColor("#3E7A4F")
-    private val iris = Color.parseColor("#7FA8C9")
+    private val fur = Color.parseColor("#FFFDF7")
+    private val inner = Color.parseColor("#FABEC8")
+    private val dark = Color.parseColor("#22314B")
+    private val outline = Color.parseColor("#E2D6C4")
+    private val whisker = Color.parseColor("#96A0AF")
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -43,104 +38,43 @@ class BunnyWolfMascot @JvmOverloads constructor(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
-        val cx = w / 2f
-        val cy = h * 0.60f
-        val r = minOf(w, h) * 0.225f
-        line.strokeWidth = w * 0.013f
+        val scale = minOf(w, h) / 64f
+        val ox = (w - 64f * scale) / 2f
+        val oy = (h - 64f * scale) / 2f
+        fun x(v: Float) = ox + v * scale
+        fun y(v: Float) = oy + v * scale
 
-        drawSun(canvas, cx, cy - r * 0.55f, r)
-        drawEars(canvas, cx, cy, r)
-        drawHead(canvas, cx, cy, r)
-        drawCollar(canvas, cx, cy, r)
-        drawFace(canvas, cx, cy, r)
+        line.strokeWidth = scale
 
-        postInvalidateDelayed(40)
-    }
+        // уши
+        drawOval(canvas, x(19f), y(15f), 6f * scale, 14f * scale, fur, 255, true)
+        drawOval(canvas, x(19f), y(14.5f), 3f * scale, 9.5f * scale, inner, 255, false)
+        drawOval(canvas, x(45f), y(15f), 6f * scale, 14f * scale, fur, 255, true)
+        drawOval(canvas, x(45f), y(14.5f), 3f * scale, 9.5f * scale, inner, 255, false)
 
-    private fun drawSun(canvas: Canvas, x: Float, y: Float, r: Float) {
-        fill.color = sun
-        fill.alpha = 70
-        canvas.drawCircle(x, y, r * 1.85f, fill)
+        // голова
+        drawOval(canvas, x(32f), y(41f), 23f * scale, 20f * scale, fur, 255, true)
 
-        line.color = sun
-        line.alpha = 150
-        line.strokeWidth = r * 0.075f
-        val phase = (System.currentTimeMillis() % 32000L) / 32000f * (Math.PI * 2).toFloat()
-        val steps = 16
-        for (i in 0 until steps) {
-            val a = phase + i * (Math.PI * 2 / steps).toFloat()
-            val c = cos(a)
-            val s = sin(a)
-            canvas.drawLine(
-                x + c * r * 1.95f, y + s * r * 1.95f,
-                x + c * r * 2.20f, y + s * r * 2.20f,
-                line,
-            )
-        }
-        line.alpha = 255
-    }
-
-    private fun drawEars(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-        for (side in intArrayOf(-1, 1)) {
-            canvas.save()
-            canvas.rotate(side * 9f, cx + side * r * 0.34f, cy - r * 0.62f)
-            val ex = cx + side * r * 0.45f
-            val ey = cy - r * 1.32f
-            drawOval(canvas, ex, ey, r * 0.23f, r * 0.62f, fur, 255, true)
-            drawOval(canvas, ex, ey + r * 0.03f, r * 0.12f, r * 0.46f, pink, 255, false)
-            canvas.restore()
-        }
-    }
-
-    private fun drawHead(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-        fill.color = fur
+        // глаза
+        fill.color = dark
         fill.alpha = 255
-        canvas.drawCircle(cx, cy, r, fill)
-        line.color = ink
-        canvas.drawCircle(cx, cy, r, line)
-    }
-
-    private fun drawCollar(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-        rect.set(cx - r * 0.62f, cy + r * 0.80f, cx + r * 0.62f, cy + r * 1.30f)
-        fill.color = green
-        canvas.drawRoundRect(rect, r * 0.22f, r * 0.22f, fill)
-        line.color = ink
-        line.strokeWidth = r * 0.055f
-        canvas.drawRoundRect(rect, r * 0.22f, r * 0.22f, line)
-        line.strokeWidth = r * 0.06f
-    }
-
-    private fun drawFace(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-        // глаза-точки с бликом
-        for (side in intArrayOf(-1, 1)) {
-            val ex = cx + side * r * 0.34f
-            val ey = cy - r * 0.12f
-            fill.color = ink
-            canvas.drawCircle(ex, ey, r * 0.11f, fill)
-            fill.color = Color.WHITE
-            canvas.drawCircle(ex + side * r * 0.02f, ey - r * 0.035f, r * 0.040f, fill)
-        }
+        canvas.drawCircle(x(25.5f), y(40.5f), 2.5f * scale, fill)
+        canvas.drawCircle(x(38.5f), y(40.5f), 2.5f * scale, fill)
 
         // нос
-        fill.color = ink
-        canvas.drawCircle(cx, cy + r * 0.19f, r * 0.070f, fill)
-
-        // лёгкая улыбка
-        line.color = ink
-        line.strokeWidth = r * 0.055f
-        val smile = Path()
-        smile.moveTo(cx - r * 0.19f, cy + r * 0.41f)
-        smile.quadTo(cx, cy + r * 0.52f, cx + r * 0.19f, cy + r * 0.41f)
-        canvas.drawPath(smile, line)
+        drawOval(canvas, x(32.5f), y(47.7f), 2.5f * scale, 1.75f * scale, inner, 255, false)
 
         // усы
-        line.color = Color.parseColor("#6B5640")
-        line.strokeWidth = r * 0.028f
-        canvas.drawLine(cx - r * 0.53f, cy + r * 0.25f, cx - r * 0.90f, cy + r * 0.22f, line)
-        canvas.drawLine(cx - r * 0.53f, cy + r * 0.41f, cx - r * 0.90f, cy + r * 0.44f, line)
-        canvas.drawLine(cx + r * 0.53f, cy + r * 0.25f, cx + r * 0.90f, cy + r * 0.22f, line)
-        canvas.drawLine(cx + r * 0.53f, cy + r * 0.41f, cx + r * 0.90f, cy + r * 0.44f, line)
-        line.strokeWidth = r * 0.06f
+        line.color = whisker
+        line.strokeWidth = 0.8f * scale
+        canvas.drawLine(x(12f), y(46f), x(22f), y(48f), line)
+        canvas.drawLine(x(12f), y(50f), x(22f), y(50f), line)
+        canvas.drawLine(x(53f), y(46f), x(43f), y(48f), line)
+        canvas.drawLine(x(53f), y(50f), x(43f), y(50f), line)
+
+        // румянец
+        drawOval(canvas, x(21f), y(49.5f), 4f * scale, 2.5f * scale, inner, 115, false)
+        drawOval(canvas, x(44f), y(49.5f), 4f * scale, 2.5f * scale, inner, 115, false)
     }
 
     private fun drawOval(
@@ -158,7 +92,7 @@ class BunnyWolfMascot @JvmOverloads constructor(
         fill.alpha = alpha
         canvas.drawOval(rect, fill)
         if (outline) {
-            line.color = ink
+            line.color = this.outline
             canvas.drawOval(rect, line)
         }
         fill.alpha = 255

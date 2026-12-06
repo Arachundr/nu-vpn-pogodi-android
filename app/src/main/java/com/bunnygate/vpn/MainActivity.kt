@@ -60,6 +60,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 29) window.decorView.setForceDarkAllowed(false)
         setContentView(R.layout.activity_main)
 
         toggleButton = findViewById(R.id.toggleButton)
@@ -427,7 +428,7 @@ class MainActivity : AppCompatActivity() {
     private fun requestFreshSession(): BunnySession.Session? {
         val key = Settings.selectedServer(this)
         return if (key == "auto") {
-            val auto = runBlocking { BunnySession.pickAuto() }
+            val auto = runBlocking { BunnySession.pickAuto(this@MainActivity) }
             if (auto == null) null else runBlocking { BunnySession.request(this@MainActivity, auto) }
         } else {
             runBlocking { BunnySession.request(this@MainActivity, key) }
