@@ -41,10 +41,22 @@ object BunnyBox {
     @Volatile
     private var appContext: Context? = null
 
+    @Volatile
+    private var lastNetworkAt = 0L
+
+    @Volatile
+    private var fails = 0
+
     private var refreshJob: Job? = null
 
     @Volatile
+    private var startJob: Job? = null
+
+    @Volatile
     private var logClient: io.nekohasekai.libbox.CommandClient? = null
+
+    @Volatile
+    private var lastTickAt = 0L
 
     // Все обращения к libbox идут строго по очереди: включение и выключение не могут пересечься.
     private val executor = Executors.newSingleThreadExecutor { r ->
@@ -100,7 +112,10 @@ object BunnyBox {
             logs.add("$stamp $line")
             while (logs.size > 100) logs.removeAt(0)
         }
-        logTick.postValue((logTick.value ?: 0) + 1)
+        if (System.currentTimeMillis() - lastTickAt >= 250) {
+            lastTickAt = System.currentTimeMillis()
+            logTick.postValue((logTick.value ?: 0) + 1)
+        }
     }
 
     fun fail(message: String) {
@@ -111,6 +126,9 @@ object BunnyBox {
 
     /** Полное выключение. Сервис sing-box останавливается, сам CommandServer живёт до конца процесса. */
     fun stop(context: Context? = null) {
+        fails = 0
+        runCatching { startJob?.cancel() }
+        startJob = null
         (context ?: appContext)?.let { Settings.running(it, false) }
         refreshJob?.cancel()
         refreshJob = null
@@ -139,11 +157,13 @@ object BunnyBox {
             return
         }
         appContext = service.applicationContext
+        fails = 0
         val app = service.applicationContext
         lastConfig = configJson
         status.postValue(2)
         errorText.postValue("")
-        scope.launch {
+        startJob = scope.launch {
+            try {
             runCatching { Libbox.checkConfig(configJson) }.onFailure {
                 fail(it.message ?: it.javaClass.simpleName)
                 return@launch
@@ -172,6 +192,18 @@ object BunnyBox {
             log("VPN запущен")
             startLogClient()
             startRefreshLoop(app)
+            } finally {
+                startJob = null
+            }
+        }
+    }
+
+    fun cancelStart() {
+        runCatching { startJob?.cancel() }
+        startJob = null
+        if (status.value == 2) {
+            status.postValue(0)
+            log("запуск отменён")
         }
     }
 
@@ -204,24 +236,71 @@ object BunnyBox {
         }
     }
 
+    fun onNetworkChanged(context: Context) {
+        if (status.value != 1) return
+        val now = System.currentTimeMillis()
+        if (now - lastNetworkAt < 12000) return
+        lastNetworkAt = now
+        log("сеть сменилась, переподключаюсь")
+        scope.launch {
+            val config = BunnySession.buildConfigForStart(context.applicationContext)
+            if (config != null) {
+                lastConfig = config
+                runCatching { commandServer?.startOrReloadService(config, overrideOptions(context)) }
+                    .onFailure { log("переподключение: ${it.message}") }
+                fails = 0
+                log("переподключено")
+            } else {
+                log("после смены сети живых серверов нет")
+            }
+        }
+    }
+
     fun startRefreshLoop(context: Context) {
         refreshJob?.cancel()
         val app = context.applicationContext
         refreshJob = CoroutineScope(executor.asCoroutineDispatcher() + SupervisorJob()).launch {
             while (isActive) {
-                delay(30_000)
-                if (status.value == 1 && BunnySession.refreshIfNeeded(app)) {
-                    val session = BunnySession.current() ?: continue
-                    val newConfig = BunnySession.buildConfig(session)
-                    if (newConfig == lastConfig) continue
-                    lastConfig = newConfig
-                    runCatching {
-                        commandServer?.startOrReloadService(newConfig, overrideOptions(app))
-                    }.onFailure { log("обновление сессии: ${it.message}") }
-                    log("сессия обновлена")
+                delay(20_000)
+                if (status.value != 1) continue
+                val s = BunnySession.current()
+                if (s != null && BunnySession.probeAlive(s)) {
+                    fails = 0
+                    if (BunnySession.refreshIfNeeded(app)) {
+                        val session = BunnySession.current() ?: continue
+                        val newConfig = BunnySession.buildConfig(session)
+                        if (newConfig == lastConfig) continue
+                        lastConfig = newConfig
+                        runCatching {
+                            commandServer?.startOrReloadService(newConfig, overrideOptions(app))
+                        }.onFailure { log("обновление сессии: ${it.message}") }
+                        log("сессия обновлена")
+                    }
+                } else {
+                    fails++
+                    log("туннель не отвечает: попытка $fails")
+                    val config = BunnySession.buildConfigForStart(app)
+                    if (config != null) {
+                        fails = 0
+                        lastConfig = config
+                        runCatching {
+                            commandServer?.startOrReloadService(config, overrideOptions(app))
+                        }.onFailure { log("переподключение: ${it.message}") }
+                        log("переподключился")
+                    } else if (fails >= 2) {
+                        if (Settings.killSwitch(app)) engageBlock(app) else log("туннель потерян")
+                    }
+                    if (fails >= 2) fail("туннель потерян")
                 }
             }
         }
+    }
+
+    private fun engageBlock(context: Context) {
+        runCatching {
+            commandServer?.startOrReloadService(BunnySession.blockConfig(), overrideOptions(context))
+        }
+        log("интернет заблокирован до восстановления (стоп-кран)")
     }
 
     fun restart(context: Context? = null) {

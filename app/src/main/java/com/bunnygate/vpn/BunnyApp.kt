@@ -9,6 +9,8 @@ class BunnyApp : Application() {
         super.onCreate()
         // системная тёмная тема инвертирует маскота и палитру, поэтому тема всегда светлая
         androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO)
+        Pinger.install(this)
+        Ban.install(this)
         val options = SetupOptions().apply {
             basePath = filesDir.absolutePath
             workingPath = filesDir.absolutePath

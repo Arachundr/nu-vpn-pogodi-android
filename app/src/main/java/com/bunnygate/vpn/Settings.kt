@@ -11,6 +11,7 @@ object Settings {
     private const val SELECTED_SERVER = "selectedServer"
     private const val ALLOWLIST = "allowlist"
     private const val MANUAL_OFF = "manualOff"
+    private const val KILL_SWITCH = "killSwitch"
 
     const val MODE_ALWAYS = "always"
     const val MODE_ONAPP = "onapp"
@@ -58,6 +59,13 @@ object Settings {
 
     fun manualOff(context: Context, value: Boolean) {
         context.prefs().edit().putBoolean(MANUAL_OFF, value).apply()
+    }
+
+    fun killSwitch(context: Context): Boolean =
+        context.prefs().getBoolean(KILL_SWITCH, true)
+
+    fun killSwitch(context: Context, value: Boolean) {
+        context.prefs().edit().putBoolean(KILL_SWITCH, value).apply()
     }
 
     fun toggleApp(context: Context, pkg: String, add: Boolean) {

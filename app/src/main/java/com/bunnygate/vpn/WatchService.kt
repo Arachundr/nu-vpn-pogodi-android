@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 
 /**
  * Следит, какое приложение на экране, и поднимает туннель, когда пользователь
@@ -33,7 +34,7 @@ class WatchService : Service() {
     private val ticker = object : Runnable {
         override fun run() {
             runCatching { checkForeground() }.onFailure { BunnyBox.log("слежка: ${it.message}") }
-            handler.postDelayed(this, 2000)
+            handler.postDelayed(this, 8000)
         }
     }
 
@@ -67,7 +68,7 @@ class WatchService : Service() {
             if (BunnyBox.status.value == 0 || BunnyBox.status.value == 3) {
                 BunnyBox.log("приложение $current из списка — поднимаю туннель")
                 runCatching {
-                    startForegroundService(Intent(this, VpnService::class.java))
+                    ContextCompat.startForegroundService(this, Intent(this, VpnService::class.java))
                 }.onFailure { BunnyBox.log("не удалось запустить VPN: ${it.message}") }
             }
         } else if (BunnyBox.status.value == 1) {

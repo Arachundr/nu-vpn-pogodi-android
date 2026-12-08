@@ -37,14 +37,36 @@ class VpnService : android.net.VpnService(), PlatformInterface {
         private const val NOTIF_ID = 1
         const val ACTION_STOP = "com.bunnygate.vpn.STOP"
         const val ACTION_RESTART = "com.bunnygate.vpn.RESTART"
+        const val ACTION_CANCEL = "com.bunnygate.vpn.CANCEL"
     }
 
     private var netCallback: android.net.ConnectivityManager.NetworkCallback? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        val cm = getSystemService(android.net.ConnectivityManager::class.java)
+        val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                BunnyBox.onNetworkChanged(this@VpnService)
+            }
+
+            override fun onLost(network: android.net.Network) {
+                BunnyBox.onNetworkChanged(this@VpnService)
+            }
+        }
+        netCallback = cb
+        runCatching { cm.registerDefaultNetworkCallback(cb) }
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
                 BunnyBox.stop(this)
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_CANCEL -> {
+                BunnyBox.cancelStart()
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -94,6 +116,10 @@ class VpnService : android.net.VpnService(), PlatformInterface {
     }
 
     override fun onDestroy() {
+        runCatching {
+            netCallback?.let { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(it) }
+        }
+        netCallback = null
         BunnyBox.stop(this)
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         super.onDestroy()

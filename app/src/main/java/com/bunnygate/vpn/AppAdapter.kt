@@ -1,5 +1,6 @@
 package com.bunnygate.vpn
 
+import android.annotation.SuppressLint
 import android.content.pm.PackageManager
 import android.view.LayoutInflater
 import android.view.View
@@ -19,6 +20,7 @@ class AppAdapter(
     private var items: List<AppEntry> = emptyList()
     private var allItems: List<AppEntry> = emptyList()
 
+    @SuppressLint("NotifyDataSetChanged")
     fun submit(list: List<AppEntry>, reset: Boolean = false) {
         if (reset) allItems = list
         items = list
