@@ -11,7 +11,7 @@ android {
         applicationId = "com.bunnygate.vpn"
         minSdk = 24
         targetSdk = 35
-        versionCode = 17
+        versionCode = 18
         versionName = "2.9"
 
         val emuOnly = project.hasProperty("emu")

@@ -105,7 +105,7 @@ object BunnySession {
             val body = JSONObject().apply {
                 put("actualServer", serverKey)
                 put("installId", id)
-                put("version", "2.0.73")
+                put("version", "2.0.75")
                 put("client", "chrome-extension")
                 put("supportedProxySchemes", org.json.JSONArray(listOf("http")))
             }.toString()
